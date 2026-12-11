@@ -17,28 +17,41 @@ stays smooth on big maps, and a redesigned interface.
 
 ## Run it with Docker
 
+You need a Linux server with Docker, and for HTTPS a domain whose DNS points at the server, with
+ports 80 and 443 open. HTTPS matters: browsers keep the sign-in cookie safe only over it, and
+Claude can connect only to an HTTPS address.
+
 ```bash
-git clone <this repository> omnimap && cd omnimap
+git clone https://github.com/deniahc566/OmniMap.git omnimap && cd omnimap
 ```
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` and set `OMNIMAP_PASSWORD` to something long, then:
+Edit `.env`: set `OMNIMAP_PASSWORD` to something long, and `OMNIMAP_DOMAIN` and
+`OMNIMAP_PUBLIC_URL` to your domain. Then start OmniMap together with Caddy, a web server that gets
+and renews the HTTPS certificate on its own:
 
 ```bash
-docker compose up -d
+docker compose --profile https up -d --build
 ```
 
-Open `http://<your-server>:8080` and sign in with that password. Maps are stored in the
-`omnimap-data` Docker volume.
+Open `https://<your-domain>` and sign in with the password. Maps are stored in the `omnimap-data`
+Docker volume.
 
-If Docker Hub rate-limits your server, build from AWS's mirror of the same official Node image:
+Without a domain (a home server, a VPN), leave out the profile and use plain HTTP on port 8080:
+set `OMNIMAP_BIND=8080` and `TRUST_PROXY=0` in `.env` and remove the `OMNIMAP_DOMAIN` and `OMNIMAP_PUBLIC_URL` lines, then run `docker compose up -d --build`
+and open `http://<server-ip>:8080`.
+
+To update to a newer version:
 
 ```bash
-docker compose build --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
+git pull && docker compose --profile https up -d --build
 ```
+
+If Docker Hub rate-limits your server, set `NODE_IMAGE` and `CADDY_IMAGE` in `.env` to the AWS
+mirrors listed in `.env.example`.
 
 ## Run it without Docker
 
@@ -61,21 +74,21 @@ needs. `deploy/omnimap.service` is a hardened systemd unit for this setup.
 
 ## Put HTTPS in front
 
-Serve OmniMap behind a reverse proxy that handles HTTPS, bind it to loopback, and set
-`TRUST_PROXY=1` so sign-in rate limits and secure cookies see the real client.
+The `https` profile above runs Caddy for you. If the server already runs a web server, use that
+instead: bind OmniMap to loopback (`OMNIMAP_BIND=127.0.0.1:8080`), set `TRUST_PROXY=1` so sign-in
+rate limits and secure cookies see the real client, and proxy your domain to `127.0.0.1:8080`:
 
-- **Caddy** gets certificates on its own: `deploy/Caddyfile`.
+- **Caddy** installed on the host: `deploy/Caddyfile`.
 - **nginx**: `deploy/nginx.conf`.
-
-With Docker Compose, change the port line to `"127.0.0.1:8080:8080"` when the proxy runs on the
-same host.
 
 ## Settings
 
 | Variable | Default | What it does |
 |---|---|---|
 | `OMNIMAP_PASSWORD` | none | Turns on sign-in. Without it the server logs a warning and anyone who can reach the port can edit every map. |
-| `PORT` | `8080` | Port to listen on. |
+| `PORT` | `8080` | Port to listen on inside the container. |
+| `OMNIMAP_BIND` | `8080` | Compose only: where the host publishes that port. `127.0.0.1:8080` keeps it off the network, for use behind Caddy or nginx. |
+| `OMNIMAP_DOMAIN` | none | Compose `https` profile only: the domain Caddy serves and gets a certificate for. |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` behind a proxy on the same host. |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where maps are stored. |
 | `TRUST_PROXY` | `0` | `1` to read the client address and protocol from `X-Forwarded-For` and `X-Forwarded-Proto`. |

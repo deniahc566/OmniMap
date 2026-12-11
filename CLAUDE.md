@@ -19,7 +19,8 @@ the old one.
 ## Architecture
 
 Client: React 19, Vite, Zustand, idb-keyval, lucide-react. Server: Node only, no npm dependencies
-(`server/`). Docker image: `Dockerfile`, `docker-compose.yml`; deploy examples in `deploy/`.
+(`server/`). Docker image: `Dockerfile`; `docker-compose.yml` runs it, and with
+`--profile https` also Caddy for HTTPS (`deploy/Caddyfile.compose`). Other deploy examples in `deploy/`.
 
 ### Rules that keep it correct
 
@@ -32,7 +33,8 @@ Client: React 19, Vite, Zustand, idb-keyval, lucide-react. Server: Node only, no
   `SCHEMA_VERSION` when the shape changes and add the migration there.
 - **`src/core/` has no React and no DOM** except text measurement in `measure.js`.
 - **Saves carry `baseRev`.** The server answers 409 when the map moved on; `src/store/sync.js`
-  shows the conflict dialog. Never retry a 409 with `force` without the user choosing it.
+  merges the newer version in and saves again with the new `baseRev`. Never retry a 409 with
+  `force` without the user choosing it (the conflict dialog, when a merge cannot run).
 
 ### Rules that keep it fast
 

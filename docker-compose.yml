@@ -1,17 +1,26 @@
-# docker compose up -d   (set OMNIMAP_PASSWORD in .env first; see .env.example)
+# OmniMap on your server. Set the values in .env first (copy .env.example).
+#
+#   With HTTPS on your own domain (needed to connect Claude from claude.ai):
+#     docker compose --profile https up -d --build
+#   Plain HTTP on port 8080 (behind your own proxy, or on a private network):
+#     docker compose up -d --build
+
 services:
   omnimap:
-    build: .
+    build:
+      context: .
+      args:
+        # Docker Hub rate-limited? Set NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine in .env.
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
     image: omnimap:2
     container_name: omnimap
     restart: unless-stopped
     ports:
-      # Behind a reverse proxy on the same host, bind to loopback only:
-      # - "127.0.0.1:8080:8080"
-      - "8080:8080"
+      # With the https profile, set OMNIMAP_BIND=127.0.0.1:8080 so only Caddy reaches OmniMap.
+      - "${OMNIMAP_BIND:-8080}:8080"
     environment:
       OMNIMAP_PASSWORD: ${OMNIMAP_PASSWORD:?Set OMNIMAP_PASSWORD in .env (see .env.example)}
-      # 1 when a reverse proxy (Caddy, nginx, Traefik) sits in front and sets X-Forwarded-For/-Proto.
+      # 1 when a reverse proxy (the Caddy below, nginx, Traefik) sets X-Forwarded-For/-Proto.
       TRUST_PROXY: ${TRUST_PROXY:-0}
       # For Claude over MCP (see README, "Work with Claude").
       OMNIMAP_PUBLIC_URL: ${OMNIMAP_PUBLIC_URL:-}
@@ -19,5 +28,25 @@ services:
     volumes:
       - omnimap-data:/data
 
+  # HTTPS for OMNIMAP_DOMAIN, with a certificate Caddy gets and renews itself.
+  # Needs the domain's DNS pointing at this server and ports 80 and 443 open.
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [omnimap]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      OMNIMAP_DOMAIN: ${OMNIMAP_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile.compose:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
 volumes:
   omnimap-data:
+  caddy-data:
+  caddy-config:
