@@ -17,9 +17,8 @@ stays smooth on big maps, and a redesigned interface.
 
 ## Run it with Docker
 
-You need a Linux server with Docker, and for HTTPS a domain whose DNS points at the server, with
-ports 80 and 443 open. HTTPS matters: browsers keep the sign-in cookie safe only over it, and
-Claude can connect only to an HTTPS address.
+On any Linux server with Docker, OmniMap runs as plain HTTP on port 8080, like dbt docs or an
+internal dashboard:
 
 ```bash
 git clone https://github.com/deniahc566/OmniMap.git omnimap && cd omnimap
@@ -29,29 +28,38 @@ git clone https://github.com/deniahc566/OmniMap.git omnimap && cd omnimap
 cp .env.example .env
 ```
 
-Edit `.env`: set `OMNIMAP_PASSWORD` to something long, and `OMNIMAP_DOMAIN` and
-`OMNIMAP_PUBLIC_URL` to your domain. Then start OmniMap together with Caddy, a web server that gets
-and renews the HTTPS certificate on its own:
+Set `OMNIMAP_PASSWORD` in `.env`, then:
+
+```bash
+docker compose up -d --build
+```
+
+Open `http://<server-ip>:8080` and sign in. Maps are stored in the `omnimap-data` Docker volume.
+Plain HTTP sends the password unencrypted, which is fine on an office network or a VPN; on the
+open internet, add HTTPS (below).
+
+To update to a newer version:
+
+```bash
+git pull && docker compose up -d --build
+```
+
+If Docker Hub rate-limits your server, set `NODE_IMAGE` in `.env` to the AWS mirror listed in
+`.env.example`.
+
+### Optional: HTTPS on your own domain
+
+With a domain pointing at the server and ports 80 and 443 open, the bundled Caddy (a web server
+that gets and renews HTTPS certificates on its own) puts OmniMap on HTTPS. Uncomment the HTTPS
+block in `.env`, then:
 
 ```bash
 docker compose --profile https up -d --build
 ```
 
-Open `https://<your-domain>` and sign in with the password. Maps are stored in the `omnimap-data`
-Docker volume.
-
-Without a domain (a home server, a VPN), leave out the profile and use plain HTTP on port 8080:
-set `OMNIMAP_BIND=8080` and `TRUST_PROXY=0` in `.env` and remove the `OMNIMAP_DOMAIN` and `OMNIMAP_PUBLIC_URL` lines, then run `docker compose up -d --build`
-and open `http://<server-ip>:8080`.
-
-To update to a newer version:
-
-```bash
-git pull && docker compose --profile https up -d --build
-```
-
-If Docker Hub rate-limits your server, set `NODE_IMAGE` and `CADDY_IMAGE` in `.env` to the AWS
-mirrors listed in `.env.example`.
+HTTPS is also what lets you add OmniMap as a connector in claude.ai, Claude Desktop and the Claude
+app. Over plain HTTP, connect Claude Code with `OMNIMAP_MCP_TOKEN` instead (see
+[Work with Claude](#work-with-claude)).
 
 ## Run it without Docker
 
@@ -132,6 +140,12 @@ Then run `/mcp` inside Claude Code and sign in. To skip the sign-in page, set
 
 ```bash
 claude mcp add --transport http omnimap https://maps.example.com/mcp --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+On plain HTTP, use the token and the server's address:
+
+```bash
+claude mcp add --transport http omnimap http://<server-ip>:8080/mcp --header "Authorization: Bearer YOUR_TOKEN"
 ```
 
 ### A server only your network can reach
