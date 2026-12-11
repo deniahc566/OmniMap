@@ -62,6 +62,9 @@ export const useStore = create((set, get) => ({
   /** Save state for the open map; written by the sync controller. */
   sync: { status: 'idle', rev: 0, savedAt: 0, message: '' },
 
+  /** Topics another tab or Claude just changed, ringed for a moment: { ids, at }. */
+  flash: null,
+
   /* ── History ─────────────────────────────────────────────────── */
 
   /**
@@ -406,6 +409,30 @@ export const useStore = create((set, get) => ({
     get().commit({ ...doc, id: get().doc.id, updatedAt: Date.now() })
     set((s) => ({ selection: [doc.rootId], editing: null, selectedNoteId: null }))
     get().fitToScreen()
+  },
+
+  /**
+   * Take in a version that came from the server (Claude's edit, another tab,
+   * or a merge with one). It joins the undo history, so Undo takes it back.
+   */
+  applyRemote: (doc, { dirty = false, flashIds = [] } = {}) => {
+    const at = Date.now()
+    set((s) => ({
+      doc,
+      past: [...s.past, s.doc].slice(-HISTORY_LIMIT),
+      future: [],
+      coalesceKey: null,
+      dirty,
+      selection: s.selection.filter((id) => doc.nodes[id]),
+      selectedNoteId: s.selectedNoteId && doc.canvasNotes?.[s.selectedNoteId] ? s.selectedNoteId : null,
+      editing: s.editing && (s.editing.kind === 'note' ? doc.canvasNotes?.[s.editing.id] : doc.nodes[s.editing.id]) ? s.editing : null,
+      flash: flashIds.length ? { ids: new Set(flashIds), at } : s.flash,
+    }))
+    if (flashIds.length) {
+      setTimeout(() => {
+        if (get().flash?.at === at) set({ flash: null })
+      }, 2600)
+    }
   },
 
   markClean: () => set({ dirty: false }),

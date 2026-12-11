@@ -219,8 +219,11 @@ As the owner, I want unsaved changes kept in the browser and sent when the serve
 train tunnel doesn't cost me a paragraph.
 
 **G3. Two tabs, one map.** *Now*
-As the owner, I want to be told when a map changed in another tab or device since I opened it,
-with **Load theirs** and **Keep mine**, so one device never silently overwrites another.
+As the owner, I want changes made in another tab, on another device or by Claude to reach the
+tab I have open, and to be merged with what I am typing, so one never silently overwrites another.
+- Every save is announced live; a clean tab takes the new version in, a tab with unsaved changes
+  merges three ways and saves the result. **Load theirs / Keep mine** remains for the rare case a
+  merge cannot run.
 
 **G4. Live co-editing.** *Later*
 See the opinion on scope above.
@@ -262,6 +265,37 @@ under `prefers-reduced-motion`.
 
 **J3. Readable in Vietnamese.** *Now*
 The map font covers Vietnamese, including stacked diacritics, on screen and in every export.
+
+---
+
+## K. Working with Claude
+
+**K1. Claude edits my maps while I watch.** *Now*
+As the owner, I want to ask Claude, in any Claude app, to build or rework a map on my server and see
+the result appear in my open tab, so thinking with Claude ends in a map, not a wall of text.
+- OmniMap is an MCP server at `/mcp`. Changes appear live, the changed topics ring for a moment,
+  and the toast offers **Undo**.
+
+**K2. Claude knows what I'm looking at.** *Now*
+As the owner, I want to say "this topic" and have Claude know which one, so I don't copy ids around.
+- Each tab reports its open map and selection; `get_user_context` hands both to Claude.
+
+**K3. Connecting is one approval.** *Now*
+As the owner, I want to add OmniMap as a connector and approve it with my OmniMap password, so
+there's no token to copy into each app.
+- OAuth 2.1 with PKCE and dynamic registration; a fixed token for Claude Code and private networks;
+  a stdio bridge for Claude Desktop on a VPN.
+
+**K4. I can see and undo what Claude did.** *Now*
+Claude's edits are ordinary saves: in version history, undoable, and deleted maps go to the trash.
+
+**K5. Claude suggests, I accept.** *Next*
+A mode where Claude's changes arrive as a proposal (ghosted topics) that I accept or reject per
+branch, for maps where I want the last word on every change.
+
+**K6. Ask Claude from inside OmniMap.** *Later*
+A prompt box in the editor that sends the selected branch to Claude. Needs an API key on the
+server, which is a decision for you.
 
 ---
 

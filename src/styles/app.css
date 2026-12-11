@@ -873,6 +873,43 @@
   stroke: var(--accent);
 }
 
+/* A topic Claude or another tab just changed: a ring that settles and fades. */
+.node-flash {
+  stroke: var(--accent);
+  stroke-width: 3;
+  pointer-events: none;
+  animation: node-flash 2.4s var(--ease) forwards;
+}
+
+@keyframes node-flash {
+  0% {
+    opacity: 0;
+    stroke-width: 7;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    stroke-width: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node-flash {
+    animation: node-flash-still 2.4s steps(1, end) forwards;
+  }
+
+  @keyframes node-flash-still {
+    0% {
+      opacity: 0.8;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+
 /* Expanded branches show their toggle on hover or when selected; a collapsed
    one always shows how many topics it hides. */
 .node-toggle {

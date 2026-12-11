@@ -45,6 +45,7 @@ export default function Canvas() {
   const editing = useStore((s) => s.editing)
   const query = useStore((s) => s.ui.query)
   const searchOpen = useStore((s) => s.ui.searchOpen)
+  const flash = useStore((s) => s.flash)
 
   const hostRef = useRef(null)
   const [spaceHeld, setSpaceHeld] = useState(false)
@@ -492,8 +493,9 @@ export default function Canvas() {
       editingId={editingNodeId}
       selectedNoteId={selectedNoteId}
       editingNoteId={editingNoteId}
+      flash={flash?.ids ?? null}
     />
-  ), [layout, drawnIds, selectionSet, matches, editingNodeId, selectedNoteId, editingNoteId])
+  ), [layout, drawnIds, selectionSet, matches, editingNodeId, selectedNoteId, editingNoteId, flash])
 
   /* ── Overlay ───────────────────────────────────────────────── */
 

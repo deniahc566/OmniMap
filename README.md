@@ -12,6 +12,8 @@ stays smooth on big maps, and a redesigned interface.
   version history, a trash, and drafts kept on the device while offline.
 - **Exports:** PDF, PNG, SVG, Markdown, OPML and JSON. Vietnamese and other scripts export exactly
   as they look on screen; the map font travels inside the file.
+- **Works with Claude:** an MCP server is built in, so Claude can read your maps, build new ones and
+  edit the one you have open while you watch. See [Work with Claude](#work-with-claude).
 
 ## Run it with Docker
 
@@ -79,8 +81,90 @@ same host.
 | `TRUST_PROXY` | `0` | `1` to read the client address and protocol from `X-Forwarded-For` and `X-Forwarded-Proto`. |
 | `OMNIMAP_SECURE_COOKIE` | `auto` | `1` forces the `Secure` cookie flag, `0` turns it off, `auto` sets it on HTTPS requests. |
 | `OMNIMAP_SECRET` | generated | Key for signing sessions. Generated into `DATA_DIR/.secret` on first start if unset. Changing it, or the password, signs everyone out. |
+| `OMNIMAP_PUBLIC_URL` | from each request | The address people reach OmniMap at, such as `https://maps.example.com`. Set it behind a reverse proxy so Claude's sign-in and map links point there. |
+| `OMNIMAP_MCP_TOKEN` | none | A fixed bearer token for MCP clients that send a header (Claude Code, the stdio bridge). Without it, Claude signs in with the password instead. |
 
 Five wrong passwords from one address lock that address out for ten minutes. Sessions last 30 days.
+
+## Work with Claude
+
+OmniMap speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp`. Connect
+Claude to it and you can say "add three ideas under the topic I selected" or "turn these meeting
+notes into a timeline", and watch the map change in your browser: the changed topics light up
+for a moment and a toast offers Undo. If you are typing while Claude saves, the two sets of
+changes are merged; neither overwrites the other.
+
+### Connect from claude.ai, Claude Desktop or the Claude app
+
+Claude connects from Anthropic's servers, so OmniMap must be reachable over public HTTPS (see
+[Put HTTPS in front](#put-https-in-front)), with `OMNIMAP_PASSWORD` set, and `OMNIMAP_PUBLIC_URL`
+set to the address you reach it at, such as `https://maps.example.com`.
+
+1. In Claude's settings, open **Connectors** and add a custom connector.
+2. Name it OmniMap and give the URL `https://maps.example.com/mcp`.
+3. Claude opens an OmniMap page asking to allow access. Enter your OmniMap password and choose
+   **Allow**.
+
+The connector then works in every Claude app on your account. Changing `OMNIMAP_PASSWORD` signs it
+out; connect again to sign back in.
+
+### Connect from Claude Code
+
+```bash
+claude mcp add --transport http omnimap https://maps.example.com/mcp
+```
+
+Then run `/mcp` inside Claude Code and sign in. To skip the sign-in page, set
+`OMNIMAP_MCP_TOKEN` on the server (`openssl rand -hex 32` makes a good one) and pass it as a header:
+
+```bash
+claude mcp add --transport http omnimap https://maps.example.com/mcp --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+### A server only your network can reach
+
+Behind a VPN, Tailscale or on a home network, Anthropic's servers cannot reach OmniMap, but a client
+on your own computer can. Set `OMNIMAP_MCP_TOKEN` on the server and use Claude Code as above, or
+Claude Desktop with the bundled stdio bridge (Node 20+, no install) in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "omnimap": {
+      "command": "node",
+      "args": ["/path/to/omnimap/server/mcp-stdio.mjs"],
+      "env": {
+        "OMNIMAP_URL": "http://omnimap.your-tailnet.ts.net:8080",
+        "OMNIMAP_MCP_TOKEN": "YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### What Claude can do
+
+| Tool | What it does |
+|---|---|
+| `get_user_context` | The map you have open, the topics you selected, and the map's outline |
+| `list_maps` | Every map, filtered by title |
+| `read_map` | A map as an outline with topic ids, notes and links; one branch of a big map |
+| `search_topics` | Topics matching words, in one map or all of them (accents ignored) |
+| `create_map` | A new map, filled from a Markdown outline, in any layout and theme |
+| `edit_map` | Add topics or whole branches, rename, add notes, links and icons, recolour, move, delete, change layout or theme: many changes in one call, all or nothing |
+| `export_map` | A map as Markdown, OPML or JSON |
+| `delete_map`, `restore_map` | Move a map to the trash, and back |
+
+Things to try:
+
+- "Look at the map I have open and add three more ideas under the topic I selected."
+- "Turn these notes into a mind map in OmniMap: …"
+- "Reorganise ‘Ra mắt sản phẩm’ into a timeline by quarter, and switch it to the timeline layout."
+- "Find every topic about pricing across my maps and list where they are."
+
+Claude's changes are ordinary saves: they show in the version history, Undo takes them back, and a
+deleted map goes to the trash. Claude never sees your password: approving the connector gives it
+a token that expires, signed with a key derived from the password.
 
 ## Your data
 
@@ -93,6 +177,7 @@ data/
   history/<id>/*.json    earlier versions: one per 10 minutes of editing, newest 30 kept
   trash/<id>.json        deleted maps (Undo in the library restores them)
   .secret                session signing key
+  oauth-clients.json     apps you connected for Claude (no tokens are stored)
 ```
 
 Back it up with the server stopped, or at any time: every write goes to a temporary file first and
@@ -168,9 +253,10 @@ The first runs the API on port 8080 with `--watch`; the second runs Vite on port
 npm test
 ```
 
-runs the server API tests (sign-in, lockout, revisions and conflicts, trash, history, input checks)
-and the core tests (layouts and themes against the server's thumbnail validator, migrations,
-Markdown round trips).
+runs the server API tests (sign-in, lockout, revisions and conflicts, trash, history, input checks),
+the MCP tests (the official MCP SDK client over HTTP and over the stdio bridge, every tool, the
+OAuth flow with PKCE), the merge tests, and the core tests (layouts and themes against the server's
+thumbnail validator, migrations, Markdown round trips).
 
 ## How it is put together
 
@@ -179,12 +265,17 @@ server/              Node, no npm dependencies
   server.mjs           HTTP, JSON API, security headers, static files from memory (brotli, gzip)
   storage.mjs          atomic JSON files, per-map write queue, revisions, history, trash
   auth.mjs             password sign-in, signed cookie, lockout
+  live.mjs             live change events to every tab, and which map each tab has open
+  oauth.mjs            OAuth 2.1 with PKCE for MCP clients
+  mcp/                 the MCP endpoint and Claude's tools, editing with src/core's model
+  mcp-stdio.mjs        stdio bridge for local MCP clients
   import.mjs           bulk import CLI
 src/
   core/                no React, no DOM beyond text measurement
     model.js             flat node table; every mutation is pure; sanitizeDoc migrates old files
     layout.js            one tidy-tree core, five layouts; reuses unchanged boxes between edits
     silhouette.js        a map as plain numbers, for library cards and the minimap
+    merge.js             three-way merge when Claude or another tab saves while you edit
   store/
     useStore.js          zustand; every document change goes through commit() for undo
     sync.js              autosave: draft on the device, then the server, with revisions
@@ -203,7 +294,9 @@ Three rules keep it fast and correct:
    move, so typing in one topic redraws that topic. Past 250 topics only those near the viewport
    are drawn.
 3. **Saves name the revision they were based on.** The server refuses a save made on a stale
-   revision, and the user chooses which version wins; nothing is overwritten silently.
+   revision; the tab then merges the newer version with its own changes and saves again, so
+   nothing is overwritten silently. Every save is announced live, so open tabs take in changes
+   made by Claude or another device as they happen.
 
 ### Measured
 

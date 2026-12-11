@@ -48,6 +48,25 @@ Client: React 19, Vite, Zustand, idb-keyval, lucide-react. Server: Node only, no
   not import `exportImage.jsx` or `exportPdf.js` statically from anything the editor loads;
   `pdfPlan.js` exists so the PDF dialog can show sizes without them.
 
+### Working with Claude (MCP)
+
+- `server/mcp/` is Claude's side: `protocol.mjs` (stateless Streamable HTTP, JSON answers),
+  `tools.mjs` (tool list and text results), `ops.mjs` (batched edits, all or nothing, on the latest
+  version; refs name topics added earlier in a batch), `outline.mjs` (maps as outlines with ids).
+- The server imports `src/core/model.js`, `themes.js`, `text.js` and `src/io/markdown.js`, so keep
+  them free of npm packages and of the DOM (`ids.js` uses Web Crypto for that reason). The
+  Dockerfile copies those folders into the runtime image; add any new shared file there too.
+- Auth on `/mcp` is bearer only (OAuth tokens from `server/oauth.mjs`, or `OMNIMAP_MCP_TOKEN`), never
+  the cookie, so it needs no CSRF guard. Tokens are signed with the session key, which includes the
+  password hash: changing the password revokes them.
+- Every save emits a storage `change` event; `server/live.mjs` streams it to tabs (`/api/events`)
+  with `by` (the agent's name) or `client` (the tab that saved). Tabs report what they have open
+  to `/api/presence`, which `get_user_context` reads.
+- In the client, `sync.js` takes remote versions through `pullRemote()`: adopt when the tab is
+  clean, `mergeDocs()` (`src/core/merge.js`) when it is not, also on a 409. `applyRemote` pushes the
+  old doc onto the undo stack, so Undo reverts Claude's change. The conflict dialog is the fallback
+  only when a merge cannot run.
+
 ### Fonts
 
 The interface is Instrument Sans; anything the user types (topics, titles, outline) is Inter,

@@ -17,15 +17,24 @@
  *   PUT    /api/maps/:id/thumb              replace the silhouette { thumb }
  *   GET    /api/maps/:id/history            earlier versions
  *   GET    /api/maps/:id/history/:version   one earlier version
+ *   GET    /api/events                      live changes (Server-Sent Events)
+ *   PUT    /api/presence                    which map and topics this tab has open
+ *
+ *   POST   /mcp                             Model Context Protocol, for Claude
+ *   /.well-known/oauth-*, /oauth/*          OAuth 2.1 for MCP clients
  */
 
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { Storage, ConflictError, NotFoundError, ValidationError } from './storage.mjs'
 import { Auth, loadSecret } from './auth.mjs'
 import { loadStatic, serveStatic } from './static.mjs'
+import { Live, clientIdOf } from './live.mjs'
+import { OAuth, agentName } from './oauth.mjs'
+import { createTools, SERVER_INSTRUCTIONS } from './mcp/tools.mjs'
+import { createMcp, PROTOCOL_VERSIONS } from './mcp/protocol.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = '2.0.0'
@@ -63,7 +72,26 @@ export function readConfig(env = process.env) {
     secret: env.OMNIMAP_SECRET || '',
     trustProxy: ['1', 'true', 'yes'].includes(String(env.TRUST_PROXY).toLowerCase()),
     secureCookie: String(env.OMNIMAP_SECURE_COOKIE || 'auto').toLowerCase(),
+    // A fixed bearer token for MCP clients that take a header (Claude Code, scripts).
+    mcpToken: env.OMNIMAP_MCP_TOKEN || '',
+    // The address people reach OmniMap at, e.g. https://maps.example.com. Used in
+    // OAuth metadata and map links; worked out from each request when unset.
+    publicUrl: (env.OMNIMAP_PUBLIC_URL || '').replace(/\/+$/, ''),
   }
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+  'Access-Control-Max-Age': '86400',
+}
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a))
+  const y = Buffer.from(String(b))
+  return x.length === y.length && timingSafeEqual(x, y)
 }
 
 class HttpError extends Error {
@@ -71,6 +99,34 @@ class HttpError extends Error {
     super(message)
     this.status = status
   }
+}
+
+function readText(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limit) {
+        reject(new HttpError(413, 'Request too large'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+}
+
+/** A form post or a JSON body, as a plain object of strings. */
+async function readForm(req) {
+  const type = String(req.headers['content-type'] ?? '')
+  const raw = await readText(req)
+  if (type.startsWith('application/json')) {
+    try { return JSON.parse(raw || '{}') } catch { throw new HttpError(400, 'The request is not valid JSON') }
+  }
+  return Object.fromEntries(new URLSearchParams(raw))
 }
 
 function readJson(req) {
@@ -107,6 +163,11 @@ export async function createApp(config = readConfig()) {
   const secret = await loadSecret(config.dataDir, config.secret)
   const auth = new Auth({ password: config.password, secret, secureCookies: config.secureCookie })
   const files = await loadStatic(config.distDir)
+  const live = new Live(storage)
+  const oauth = new OAuth({ dataDir: config.dataDir, auth })
+  await oauth.init()
+  const tools = createTools({ storage, live })
+  const mcp = createMcp({ tools, version: VERSION, instructions: SERVER_INSTRUCTIONS })
 
   const clientIp = (req) => {
     if (config.trustProxy) {
@@ -121,6 +182,22 @@ export async function createApp(config = readConfig()) {
     if (config.secureCookie === '0' || config.secureCookie === 'false') return false
     if (req.socket.encrypted) return true
     return config.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').startsWith('https')
+  }
+
+  const baseUrl = (req) => config.publicUrl || `${isHttps(req) ? 'https' : 'http'}://${req.headers.host ?? 'localhost'}`
+
+  /** Who is calling /mcp: { agent } for a valid token, or null. Never a cookie: no CSRF here. */
+  const mcpCaller = (req) => {
+    const header = String(req.headers.authorization ?? '')
+    const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : ''
+    if (token) {
+      if (config.mcpToken && safeEqual(token, config.mcpToken)) return { agent: 'Claude' }
+      const who = oauth.verify(token, 'oma')
+      return who ? { agent: agentName(who.name) } : null
+    }
+    // A server with no password and no token is open to anyone; so is its MCP.
+    if (!auth.enabled && !config.mcpToken) return { agent: 'Claude' }
+    return null
   }
 
   const send = (res, status, body, extra = {}) => {
@@ -182,6 +259,17 @@ export async function createApp(config = readConfig()) {
 
     if (!auth.isAuthed(req)) throw new HttpError(401, 'Sign in first')
 
+    if (parts[1] === 'events' && parts.length === 2 && method === 'GET') {
+      return live.open(req, res, SECURITY_HEADERS)
+    }
+
+    if (parts[1] === 'presence' && parts.length === 2 && method === 'PUT') {
+      const body = await readJson(req)
+      live.setPresence(clientIdOf(req), body ?? {})
+      res.writeHead(204, SECURITY_HEADERS)
+      return res.end()
+    }
+
     if (parts[1] !== 'maps') throw new HttpError(404, 'No such endpoint')
 
     // /api/maps
@@ -201,11 +289,11 @@ export async function createApp(config = readConfig()) {
       if (method === 'PUT') {
         const body = await readJson(req)
         const baseRev = Number.isInteger(body.baseRev) ? body.baseRev : 0
-        const entry = await storage.save(id, { doc: body.doc, baseRev, thumb: body.thumb, force: body.force === true })
+        const entry = await storage.save(id, { doc: body.doc, baseRev, thumb: body.thumb, force: body.force === true, client: clientIdOf(req) })
         return send(res, 200, entry)
       }
       if (method === 'DELETE') {
-        await storage.remove(id)
+        await storage.remove(id, { client: clientIdOf(req) })
         return send(res, 200, { ok: true })
       }
       throw new HttpError(405, 'Method not allowed')
@@ -214,7 +302,7 @@ export async function createApp(config = readConfig()) {
     const action = parts[3]
 
     if (action === 'restore' && parts.length === 4 && method === 'POST') {
-      return send(res, 200, await storage.restore(id))
+      return send(res, 200, await storage.restore(id, { client: clientIdOf(req) }))
     }
 
     if (action === 'thumb' && parts.length === 4 && method === 'PUT') {
@@ -250,6 +338,111 @@ export async function createApp(config = readConfig()) {
     throw new HttpError(404, 'No such endpoint')
   }
 
+  const sendJson = (res, status, body, extra = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, ...extra })
+    res.end(body === undefined ? '' : JSON.stringify(body))
+  }
+
+  /** /mcp, OAuth metadata and the OAuth endpoints. */
+  async function agentRoutes(req, res, url) {
+    const p = url.pathname
+    const method = req.method
+    const base = baseUrl(req)
+
+    if (method === 'OPTIONS') {
+      res.writeHead(204, CORS)
+      return res.end()
+    }
+
+    if (p === '/.well-known/oauth-protected-resource' || p === '/.well-known/oauth-protected-resource/mcp') {
+      return sendJson(res, 200, oauth.resourceMetadata(base))
+    }
+    if (p === '/.well-known/oauth-authorization-server' || p === '/.well-known/oauth-authorization-server/mcp') {
+      return sendJson(res, 200, oauth.serverMetadata(base))
+    }
+
+    if (p === '/oauth/register' && method === 'POST') {
+      const body = await readForm(req)
+      const out = await oauth.register(body)
+      return sendJson(res, out.status, out.body)
+    }
+
+    if (p === '/oauth/authorize' && (method === 'GET' || method === 'POST')) {
+      const params = method === 'GET' ? Object.fromEntries(url.searchParams) : await readForm(req)
+      const checked = oauth.check(params)
+      const page = (status, html, csp) => {
+        res.writeHead(status, {
+          ...SECURITY_HEADERS,
+          'Content-Security-Policy': csp ?? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        })
+        res.end(html)
+      }
+      if (checked.error) return page(400, `<!doctype html><meta charset="utf-8"><title>OmniMap</title><p style="font:15px system-ui;margin:40px">${checked.error}</p>`)
+      if (checked.redirect) {
+        res.writeHead(302, { Location: checked.redirect, 'Cache-Control': 'no-store' })
+        return res.end()
+      }
+      if (method === 'GET') return page(200, oauth.consentPage(checked.client, params), oauth.consentCsp(params))
+
+      if (params.decision !== 'allow') {
+        res.writeHead(302, { Location: oauth.redirectWith(params.redirect_uri, { error: 'access_denied', state: params.state }) })
+        return res.end()
+      }
+      if (auth.enabled) {
+        const ip = clientIp(req)
+        if (auth.isLockedOut(ip)) {
+          return page(429, oauth.consentPage(checked.client, params, { error: 'Too many wrong passwords. Wait ten minutes, then try again.' }), oauth.consentCsp(params))
+        }
+        if (!auth.checkPassword(params.password)) {
+          auth.recordFailure(ip)
+          return page(401, oauth.consentPage(checked.client, params, { error: 'Wrong password.' }), oauth.consentCsp(params))
+        }
+        auth.recordSuccess(ip)
+      }
+      res.writeHead(302, { Location: oauth.issueCode(checked.client, params), 'Cache-Control': 'no-store' })
+      return res.end()
+    }
+
+    if (p === '/oauth/token' && method === 'POST') {
+      const out = oauth.exchange(await readForm(req))
+      return sendJson(res, out.status, out.body)
+    }
+
+    if (p === '/mcp') {
+      if (method !== 'POST') return sendJson(res, 405, { error: 'Use POST' }, { Allow: 'POST, OPTIONS' })
+      const caller = mcpCaller(req)
+      if (!caller) {
+        const presented = /^bearer /i.test(String(req.headers.authorization ?? ''))
+        return sendJson(res, 401, { error: 'unauthorized' }, {
+          'WWW-Authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"${presented ? ', error="invalid_token"' : ''}`,
+        })
+      }
+      const version = req.headers['mcp-protocol-version']
+      if (version && !PROTOCOL_VERSIONS.includes(version)) {
+        return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: `Unsupported MCP protocol version ${version}` } })
+      }
+      let body
+      try {
+        body = await readJson(req)
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 400) {
+          return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })
+        }
+        throw error
+      }
+      const out = await mcp.handleBody(body, { agent: caller.agent, baseUrl: base })
+      if (out.status === 202) {
+        res.writeHead(202, CORS)
+        return res.end()
+      }
+      return sendJson(res, out.status, out.body)
+    }
+
+    throw new HttpError(404, 'No such endpoint')
+  }
+
   const handler = async (req, res) => {
     let url
     try {
@@ -260,6 +453,9 @@ export async function createApp(config = readConfig()) {
 
     try {
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return await api(req, res, url)
+      if (url.pathname === '/mcp' || url.pathname.startsWith('/.well-known/oauth') || url.pathname.startsWith('/oauth/')) {
+        return await agentRoutes(req, res, url)
+      }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' })
       if (!files) {
@@ -287,7 +483,7 @@ export async function createApp(config = readConfig()) {
     }
   }
 
-  return { handler, storage, auth, stats, hasClient: Boolean(files) }
+  return { handler, storage, auth, live, oauth, stats, hasClient: Boolean(files), close: () => live.close() }
 }
 
 async function main() {
@@ -305,6 +501,7 @@ async function main() {
     if (!app.auth.enabled) {
       console.warn('OMNIMAP_PASSWORD is not set: anyone who can reach this port can read and change your maps.')
     }
+    console.log(`MCP for Claude: ${config.publicUrl || `http://${shown}:${config.port}`}/mcp (${config.mcpToken ? 'OAuth or OMNIMAP_MCP_TOKEN' : app.auth.enabled ? 'OAuth with the password' : 'open'})`)
   })
 
   let closing = false

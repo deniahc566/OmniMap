@@ -12,6 +12,8 @@ import { usePrefs, resolvedAppearance } from '../app/prefs.js'
 import { useStore } from '../store/useStore.js'
 import { createMap, afterClose } from '../store/sync.js'
 import { thumbs } from '../io/thumbs.js'
+import { drawThumb } from '../io/thumbGen.js'
+import { onServerEvent } from '../io/live.js'
 import { readMapFiles, pickMapFiles } from '../io/exporters.js'
 import { downloadBlob, safeFilename } from '../io/files.js'
 import { TEMPLATES, docFromTemplate } from '../core/templates.js'
@@ -42,10 +44,14 @@ function useThumb(id, rev, ref) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       observer.disconnect()
-      repo.thumb(id).then((data) => {
-        thumbs.set(id, data)
-        if (live) setThumb(data ?? null)
-      }).catch(() => {})
+      repo.thumb(id)
+        // No picture yet (made by Claude, or imported on the server): draw one here.
+        .then((data) => data ?? drawThumb(id))
+        .then((data) => {
+          thumbs.set(id, data)
+          if (live) setThumb(data ?? null)
+        })
+        .catch(() => {})
     }, { rootMargin: '200px' })
     observer.observe(el)
     return () => { live = false; observer.disconnect() }
@@ -149,6 +155,22 @@ export default function Library({ auth, onSignOut }) {
   useEffect(() => {
     document.title = 'OmniMap'
     refresh()
+  }, [refresh])
+
+  // Follow changes made elsewhere: another tab, another device, or Claude.
+  useEffect(() => {
+    let timer = null
+    const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 250) }
+    const stop = onServerEvent((event) => {
+      if (event.type === 'saved' && event.by) {
+        // Claude's saves carry no picture: draw it, then show the new card.
+        drawThumb(event.id).catch(() => {}).finally(soon)
+        return
+      }
+      if (event.type === 'saved') thumbs.drop(event.id)
+      soon()
+    })
+    return () => { stop(); clearTimeout(timer) }
   }, [refresh])
 
   // "/" jumps to the filter, as in the editor's search.

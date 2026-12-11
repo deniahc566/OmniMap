@@ -13,6 +13,9 @@ services:
       OMNIMAP_PASSWORD: ${OMNIMAP_PASSWORD:?Set OMNIMAP_PASSWORD in .env (see .env.example)}
       # 1 when a reverse proxy (Caddy, nginx, Traefik) sits in front and sets X-Forwarded-For/-Proto.
       TRUST_PROXY: ${TRUST_PROXY:-0}
+      # For Claude over MCP (see README, "Work with Claude").
+      OMNIMAP_PUBLIC_URL: ${OMNIMAP_PUBLIC_URL:-}
+      OMNIMAP_MCP_TOKEN: ${OMNIMAP_MCP_TOKEN:-}
     volumes:
       - omnimap-data:/data
 

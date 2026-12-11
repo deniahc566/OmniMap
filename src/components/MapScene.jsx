@@ -111,7 +111,7 @@ function CollapseToggle({ id, box, count, collapsed, color, ground }) {
 
 /* ── One topic ─────────────────────────────────────────────────── */
 
-const MapNode = memo(function MapNode({ box, selected, matched, dimmed, showToggle, interactive, ground }) {
+const MapNode = memo(function MapNode({ box, selected, matched, dimmed, showToggle, interactive, ground, flashed }) {
   const { item } = box
   const { node, style, metrics } = item
 
@@ -133,6 +133,10 @@ const MapNode = memo(function MapNode({ box, selected, matched, dimmed, showTogg
     <g data-node-id={node.id} opacity={dimmed ? 0.25 : 1} className={interactive ? 'node' : undefined}>
       {matched && (
         <rect x={box.x - 5} y={box.y - 5} width={box.w + 10} height={box.h + 10} rx={12} fill="none" stroke={MATCH_COLOR} strokeWidth={2.5} />
+      )}
+
+      {flashed && (
+        <rect className="node-flash" x={box.x - 6} y={box.y - 6} width={box.w + 12} height={shapeH + 12} rx={13} fill="none" />
       )}
 
       {interactive && (
@@ -279,6 +283,7 @@ const CanvasNote = memo(function CanvasNote({ note, selected, editing, interacti
 /**
  * @param ids      optional subset of topic ids to draw (the canvas culls to the viewport)
  * @param matches  optional Set of search hits; everything else is dimmed
+ * @param flash    optional Set of topics just changed elsewhere, ringed briefly
  */
 export default function MapScene({
   layout,
@@ -289,6 +294,7 @@ export default function MapScene({
   editingId = null,
   selectedNoteId = null,
   editingNoteId = null,
+  flash = null,
 }) {
   const { boxes, edges, decorations, theme, order, canvasNotes = [] } = layout
   const selected = selection instanceof Set ? selection : new Set(selection ?? [])
@@ -335,6 +341,7 @@ export default function MapScene({
             interactive={interactive}
             showToggle={interactive && id !== editingId}
             ground={theme.canvas}
+            flashed={flash ? flash.has(id) : false}
           />
         )
       })}

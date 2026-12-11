@@ -4,6 +4,9 @@
  * (status 0) apart.
  */
 
+/** Identifies this tab, so it can ignore the echo of its own saves. */
+export const CLIENT_ID = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9]/g, '').slice(0, 32)
+
 export class ApiError extends Error {
   constructor(status, message, body = null) {
     super(message)
@@ -19,7 +22,11 @@ async function call(method, url, body, { keepalive = false } = {}) {
       method,
       credentials: 'same-origin',
       keepalive,
-      headers: body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        'X-OmniMap-Client': CLIENT_ID,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
@@ -58,4 +65,5 @@ export const api = {
   saveThumb: (id, thumb) => call('PUT', `/api/maps/${enc(id)}/thumb`, { thumb }),
   history: (id) => call('GET', `/api/maps/${enc(id)}/history`).then((d) => d.versions),
   version: (id, version) => call('GET', `/api/maps/${enc(id)}/history/${enc(version)}`),
+  presence: (mapId, selection) => call('PUT', '/api/presence', { mapId, selection }).catch(() => {}),
 }

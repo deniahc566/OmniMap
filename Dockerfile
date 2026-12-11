@@ -14,7 +14,7 @@ COPY public ./public
 COPY src ./src
 RUN npm run build
 
-# ── Run: Node and two folders, no npm packages ────────────────────
+# ── Run: Node and the app's own files, no npm packages ────────────
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production \
     PORT=8080 \
@@ -23,6 +23,9 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=build /app/dist ./dist
 COPY server ./server
+# The MCP tools edit maps with the same model code as the editor.
+COPY src/core ./src/core
+COPY src/io/markdown.js ./src/io/markdown.js
 COPY package.json ./
 RUN mkdir -p /data && chown node:node /data
 USER node

@@ -13,6 +13,7 @@
  * a crash or a full disk never leaves half a map. Writes to one map are queued.
  */
 
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -72,8 +73,14 @@ function summary(id, record) {
   }
 }
 
-export class Storage {
+/**
+ * Emits 'change' with { type: 'saved' | 'deleted' | 'restored', id, rev, title,
+ * by, client } after each write lands, so open editors and the library can
+ * follow edits made elsewhere (another tab, another device, Claude over MCP).
+ */
+export class Storage extends EventEmitter {
   constructor(dir) {
+    super()
     this.dir = dir
     this.paths = {
       maps: path.join(dir, 'maps'),
@@ -172,7 +179,7 @@ export class Storage {
    * @param baseRev  the revision the client last loaded; 0 creates a new map
    * @param force    overwrite whatever is there (the client's "Keep mine")
    */
-  save(id, { doc, baseRev, thumb, force = false }) {
+  save(id, { doc, baseRev, thumb, force = false, by = null, client = null }) {
     validateDoc(doc, id)
     const cleanThumb = validateThumb(thumb)
 
@@ -198,6 +205,7 @@ export class Storage {
 
       const entry = summary(id, record)
       this.index.set(id, entry)
+      this.emit('change', { type: 'saved', id, rev: entry.rev, title: entry.title, by, client })
       return entry
     })
   }
@@ -257,7 +265,7 @@ export class Storage {
   }
 
   /** Move a map and its thumb to the trash. */
-  remove(id) {
+  remove(id, { by = null, client = null } = {}) {
     if (!ID_RE.test(id)) throw new NotFoundError()
     return this.queue(id, async () => {
       try {
@@ -268,10 +276,11 @@ export class Storage {
       }
       await fs.rm(this.file('thumbs', id), { force: true })
       this.index.delete(id)
+      this.emit('change', { type: 'deleted', id, by, client })
     })
   }
 
-  restore(id) {
+  restore(id, { by = null, client = null } = {}) {
     if (!ID_RE.test(id)) throw new NotFoundError()
     return this.queue(id, async () => {
       const source = this.file('trash', id)
@@ -285,6 +294,7 @@ export class Storage {
       await fs.rename(source, this.file('maps', id))
       const entry = summary(id, record)
       this.index.set(id, entry)
+      this.emit('change', { type: 'restored', id, rev: entry.rev, title: entry.title, by, client })
       return entry
     })
   }
