@@ -1,0 +1,10 @@
+node_modules
+dist
+data
+.git
+.taste-skill
+shots
+test
+docs
+*.log
+.env

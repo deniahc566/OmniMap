@@ -1,0 +1,10 @@
+{
+  "name": "OmniMap",
+  "short_name": "OmniMap",
+  "description": "Mind maps on your own server",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

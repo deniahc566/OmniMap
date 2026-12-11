@@ -1,0 +1,114 @@
+/*
+ * OmniMap design tokens.
+ *
+ * Dealt, not picked: palette "white-link-blue" (white ground, near-black ink,
+ * one ink-blue accent: a mind map is pen on paper, and a single blue reads as
+ * the pen), type "instrument" (Instrument Sans for the interface, DM Mono for
+ * keys and numbers). Topics and titles are set in Inter, which covers
+ * Vietnamese; Instrument Sans does not.
+ *
+ * One radius family (soft 8/12/20), one button pair, one card recipe.
+ */
+
+:root {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #f4f4f4;
+  --surface-2: #ebebeb;
+  --surface-3: #e1e1e1;
+  --ink: #111111;
+  --ink-2: #3a3a3a;
+  --muted: #696969;
+  --line: rgba(17, 17, 17, 0.1);
+  --line-strong: rgba(17, 17, 17, 0.2);
+
+  --accent: #1a4be0;
+  --accent-hover: color-mix(in srgb, #1a4be0 86%, #111111);
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(26, 75, 224, 0.1);
+  --accent-line: rgba(26, 75, 224, 0.45);
+
+  --danger: #c92a2a;
+  --danger-soft: rgba(201, 42, 42, 0.09);
+  --warn: #a5650f;
+  --ok: #2f9e44;
+  --match: #f2a900;
+
+  --shadow-pop: 0 16px 40px -12px rgba(17, 17, 17, 0.22), 0 2px 6px -2px rgba(17, 17, 17, 0.08);
+  --shadow-float: 0 8px 24px -10px rgba(17, 17, 17, 0.2), 0 1px 2px rgba(17, 17, 17, 0.06);
+  --shadow-card: 0 14px 28px -14px rgba(17, 17, 17, 0.18);
+  --scrim: rgba(17, 17, 17, 0.32);
+
+  --font-ui: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-content: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+  --text-3xl: clamp(32px, 4.2vw, 48px);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-btn: 8px;
+
+  --control-h: 32px;
+  --topbar-h: 52px;
+
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-panel: 200ms;
+  --m-slide: 240ms;
+  --m-image: 600ms;
+  --m-image-out: 400ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-appearance='dark'] {
+  color-scheme: dark;
+
+  --bg: #0f1012;
+  --surface: #17181b;
+  --surface-2: #202226;
+  --surface-3: #2a2c31;
+  --ink: #ededec;
+  --ink-2: #c8c8c6;
+  --muted: #9b9b99;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.18);
+
+  --accent: #3a66ff;
+  --accent-hover: color-mix(in srgb, #3a66ff 86%, #ffffff);
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(58, 102, 255, 0.16);
+  --accent-line: rgba(122, 156, 255, 0.6);
+
+  --danger: #ff6b6b;
+  --danger-soft: rgba(255, 107, 107, 0.12);
+  --warn: #f2b24e;
+  --ok: #69db7c;
+
+  --shadow-pop: 0 16px 40px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-float: 0 8px 24px -10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-card: 0 14px 28px -14px rgba(0, 0, 0, 0.7);
+  --scrim: rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-in: 0ms;
+    --m-out: 0ms;
+    --m-press: 0ms;
+    --m-panel: 0ms;
+    --m-slide: 0ms;
+    --m-image: 0ms;
+    --m-image-out: 0ms;
+  }
+}

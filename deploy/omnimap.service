@@ -1,0 +1,34 @@
+# systemd unit for running OmniMap without Docker.
+#   sudo useradd --system --home /opt/omnimap omnimap
+#   sudo mkdir -p /var/lib/omnimap && sudo chown omnimap: /var/lib/omnimap
+#   (clone to /opt/omnimap, then: npm ci && npm run build)
+#   sudo cp deploy/omnimap.service /etc/systemd/system/ && sudo systemctl enable --now omnimap
+# Put the password in /etc/omnimap.env as OMNIMAP_PASSWORD=..., readable by root only.
+
+[Unit]
+Description=OmniMap mind maps
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=omnimap
+WorkingDirectory=/opt/omnimap
+Environment=NODE_ENV=production
+Environment=PORT=8080
+Environment=HOST=127.0.0.1
+Environment=DATA_DIR=/var/lib/omnimap
+Environment=TRUST_PROXY=1
+EnvironmentFile=/etc/omnimap.env
+ExecStart=/usr/bin/node server/server.mjs
+Restart=on-failure
+RestartSec=3
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/omnimap
+
+[Install]
+WantedBy=multi-user.target
