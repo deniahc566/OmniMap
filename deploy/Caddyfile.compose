@@ -1,5 +1,0 @@
-# Used by docker-compose.yml's https profile: OMNIMAP_DOMAIN comes from .env.
-{$OMNIMAP_DOMAIN} {
-	encode zstd gzip
-	reverse_proxy omnimap:8080
-}

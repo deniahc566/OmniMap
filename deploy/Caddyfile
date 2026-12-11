@@ -1,6 +1,0 @@
-# Caddy gets and renews the HTTPS certificate on its own.
-# Run OmniMap with TRUST_PROXY=1 and bind it to 127.0.0.1:8080.
-maps.example.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:8080
-}

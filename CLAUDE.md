@@ -19,8 +19,8 @@ the old one.
 ## Architecture
 
 Client: React 19, Vite, Zustand, idb-keyval, lucide-react. Server: Node only, no npm dependencies
-(`server/`). Docker image: `Dockerfile`; `docker-compose.yml` runs it, and with
-`--profile https` also Caddy for HTTPS (`deploy/Caddyfile.compose`). Other deploy examples in `deploy/`.
+(`server/`). Docker image: `Dockerfile`; `docker-compose.yml` runs it as plain HTTP on 8080. HTTPS is
+left to a reverse proxy in front (`deploy/nginx.conf`); a systemd unit is in `deploy/`.
 
 ### Rules that keep it correct
 

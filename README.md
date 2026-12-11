@@ -36,7 +36,7 @@ docker compose up -d --build
 
 Open `http://<server-ip>:8080` and sign in. Maps are stored in the `omnimap-data` Docker volume.
 Plain HTTP sends the password unencrypted, which is fine on an office network or a VPN; on the
-open internet, add HTTPS (below).
+open internet, put HTTPS in front (see [Put HTTPS in front](#put-https-in-front)).
 
 To update to a newer version:
 
@@ -47,19 +47,8 @@ git pull && docker compose up -d --build
 If Docker Hub rate-limits your server, set `NODE_IMAGE` in `.env` to the AWS mirror listed in
 `.env.example`.
 
-### Optional: HTTPS on your own domain
-
-With a domain pointing at the server and ports 80 and 443 open, the bundled Caddy (a web server
-that gets and renews HTTPS certificates on its own) puts OmniMap on HTTPS. Uncomment the HTTPS
-block in `.env`, then:
-
-```bash
-docker compose --profile https up -d --build
-```
-
-HTTPS is also what lets you add OmniMap as a connector in claude.ai, Claude Desktop and the Claude
-app. Over plain HTTP, connect Claude Code with `OMNIMAP_MCP_TOKEN` instead (see
-[Work with Claude](#work-with-claude)).
+Connecting Claude from claude.ai, Claude Desktop or the Claude app needs HTTPS. Over plain HTTP,
+connect Claude Code with `OMNIMAP_MCP_TOKEN` instead (see [Work with Claude](#work-with-claude)).
 
 ## Run it without Docker
 
@@ -82,12 +71,10 @@ needs. `deploy/omnimap.service` is a hardened systemd unit for this setup.
 
 ## Put HTTPS in front
 
-The `https` profile above runs Caddy for you. If the server already runs a web server, use that
-instead: bind OmniMap to loopback (`OMNIMAP_BIND=127.0.0.1:8080`), set `TRUST_PROXY=1` so sign-in
-rate limits and secure cookies see the real client, and proxy your domain to `127.0.0.1:8080`:
-
-- **Caddy** installed on the host: `deploy/Caddyfile`.
-- **nginx**: `deploy/nginx.conf`.
+OmniMap itself speaks plain HTTP. For HTTPS, put the web server you already run in front of it:
+bind OmniMap to loopback (`OMNIMAP_BIND=127.0.0.1:8080`), set `TRUST_PROXY=1` so sign-in rate
+limits and secure cookies see the real client, and proxy your domain to `127.0.0.1:8080`. An nginx
+example is in `deploy/nginx.conf`.
 
 ## Settings
 
@@ -95,8 +82,7 @@ rate limits and secure cookies see the real client, and proxy your domain to `12
 |---|---|---|
 | `OMNIMAP_PASSWORD` | none | Turns on sign-in. Without it the server logs a warning and anyone who can reach the port can edit every map. |
 | `PORT` | `8080` | Port to listen on inside the container. |
-| `OMNIMAP_BIND` | `8080` | Compose only: where the host publishes that port. `127.0.0.1:8080` keeps it off the network, for use behind Caddy or nginx. |
-| `OMNIMAP_DOMAIN` | none | Compose `https` profile only: the domain Caddy serves and gets a certificate for. |
+| `OMNIMAP_BIND` | `8080` | Compose only: where the host publishes that port. `127.0.0.1:8080` keeps it off the network, for use behind nginx. |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` behind a proxy on the same host. |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where maps are stored. |
 | `TRUST_PROXY` | `0` | `1` to read the client address and protocol from `X-Forwarded-For` and `X-Forwarded-Proto`. |
