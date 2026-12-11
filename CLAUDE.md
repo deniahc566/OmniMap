@@ -6,8 +6,8 @@ Guidance for Claude Code when working in this repository.
 
 ```bash
 npm install          # first-time setup
-npm run dev:server   # API server on :8080, restarts on change (DATA_DIR defaults to ./data)
-npm run dev          # Vite on :5273, proxies /api to :8080; without the API the app uses IndexedDB
+npm run dev:server   # API server on :8085, restarts on change (DATA_DIR defaults to ./data)
+npm run dev          # Vite on :5273, proxies /api to :8085; without the API the app uses IndexedDB
 npm run build        # client into dist/
 npm start            # production server: serves dist/ and the API
 npm test             # node:test, server API and core
@@ -19,7 +19,7 @@ the old one.
 ## Architecture
 
 Client: React 19, Vite, Zustand, idb-keyval, lucide-react. Server: Node only, no npm dependencies
-(`server/`). Docker image: `Dockerfile`; `docker-compose.yml` runs it as plain HTTP on 8080. HTTPS is
+(`server/`). Docker image: `Dockerfile`; `docker-compose.yml` runs it as plain HTTP on 8085. HTTPS is
 left to a reverse proxy in front (`deploy/nginx.conf`); a systemd unit is in `deploy/`.
 
 ### Rules that keep it correct

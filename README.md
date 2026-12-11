@@ -17,7 +17,7 @@ stays smooth on big maps, and a redesigned interface.
 
 ## Run it with Docker
 
-On any Linux server with Docker, OmniMap runs as plain HTTP on port 8080, like dbt docs or an
+On any Linux server with Docker, OmniMap runs as plain HTTP on port 8085, like dbt docs or an
 internal dashboard:
 
 ```bash
@@ -34,7 +34,7 @@ Set `OMNIMAP_PASSWORD` in `.env`, then:
 docker compose up -d --build
 ```
 
-Open `http://<server-ip>:8080` and sign in. Maps are stored in the `omnimap-data` Docker volume.
+Open `http://<server-ip>:8085` and sign in. Maps are stored in the `omnimap-data` Docker volume.
 Plain HTTP sends the password unencrypted, which is fine on an office network or a VPN; on the
 open internet, put HTTPS in front (see [Put HTTPS in front](#put-https-in-front)).
 
@@ -72,8 +72,8 @@ needs. `deploy/omnimap.service` is a hardened systemd unit for this setup.
 ## Put HTTPS in front
 
 OmniMap itself speaks plain HTTP. For HTTPS, put the web server you already run in front of it:
-bind OmniMap to loopback (`OMNIMAP_BIND=127.0.0.1:8080`), set `TRUST_PROXY=1` so sign-in rate
-limits and secure cookies see the real client, and proxy your domain to `127.0.0.1:8080`. An nginx
+bind OmniMap to loopback (`OMNIMAP_BIND=127.0.0.1:8085`), set `TRUST_PROXY=1` so sign-in rate
+limits and secure cookies see the real client, and proxy your domain to `127.0.0.1:8085`. An nginx
 example is in `deploy/nginx.conf`.
 
 ## Settings
@@ -81,8 +81,8 @@ example is in `deploy/nginx.conf`.
 | Variable | Default | What it does |
 |---|---|---|
 | `OMNIMAP_PASSWORD` | none | Turns on sign-in. Without it the server logs a warning and anyone who can reach the port can edit every map. |
-| `PORT` | `8080` | Port to listen on inside the container. |
-| `OMNIMAP_BIND` | `8080` | Compose only: where the host publishes that port. `127.0.0.1:8080` keeps it off the network, for use behind nginx. |
+| `PORT` | `8085` | Port to listen on inside the container. |
+| `OMNIMAP_BIND` | `8085` | Compose only: where the host publishes that port. `127.0.0.1:8085` keeps it off the network, for use behind nginx. |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` behind a proxy on the same host. |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where maps are stored. |
 | `TRUST_PROXY` | `0` | `1` to read the client address and protocol from `X-Forwarded-For` and `X-Forwarded-Proto`. |
@@ -131,7 +131,7 @@ claude mcp add --transport http omnimap https://maps.example.com/mcp --header "A
 On plain HTTP, use the token and the server's address:
 
 ```bash
-claude mcp add --transport http omnimap http://<server-ip>:8080/mcp --header "Authorization: Bearer YOUR_TOKEN"
+claude mcp add --transport http omnimap http://<server-ip>:8085/mcp --header "Authorization: Bearer YOUR_TOKEN"
 ```
 
 ### A server only your network can reach
@@ -147,7 +147,7 @@ Claude Desktop with the bundled stdio bridge (Node 20+, no install) in `claude_d
       "command": "node",
       "args": ["/path/to/omnimap/server/mcp-stdio.mjs"],
       "env": {
-        "OMNIMAP_URL": "http://omnimap.your-tailnet.ts.net:8080",
+        "OMNIMAP_URL": "http://omnimap.your-tailnet.ts.net:8085",
         "OMNIMAP_MCP_TOKEN": "YOUR_TOKEN"
       }
     }
@@ -259,7 +259,7 @@ npm run dev:server
 npm run dev
 ```
 
-The first runs the API on port 8080 with `--watch`; the second runs Vite on port 5273 and proxies
+The first runs the API on port 8085 with `--watch`; the second runs Vite on port 5273 and proxies
 `/api` to it. Without the API server running, the app falls back to keeping maps in the browser.
 
 ```bash

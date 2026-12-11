@@ -15,7 +15,7 @@ Type=simple
 User=omnimap
 WorkingDirectory=/opt/omnimap
 Environment=NODE_ENV=production
-Environment=PORT=8080
+Environment=PORT=8085
 Environment=HOST=127.0.0.1
 Environment=DATA_DIR=/var/lib/omnimap
 Environment=TRUST_PROXY=1

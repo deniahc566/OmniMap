@@ -64,7 +64,7 @@ const SECURITY_HEADERS = {
 
 export function readConfig(env = process.env) {
   return {
-    port: Number(env.PORT) || 8080,
+    port: Number(env.PORT) || 8085,
     host: env.HOST || '0.0.0.0',
     dataDir: path.resolve(env.DATA_DIR || path.join(HERE, '..', 'data')),
     distDir: path.resolve(env.DIST_DIR || path.join(HERE, '..', 'dist')),

@@ -1,4 +1,4 @@
-# OmniMap on your server, plain HTTP on port 8080.
+# OmniMap on your server, plain HTTP on port 8085.
 # Copy .env.example to .env, set the password, then: docker compose up -d --build
 
 services:
@@ -12,8 +12,8 @@ services:
     container_name: omnimap
     restart: unless-stopped
     ports:
-      # Behind a reverse proxy on the same host, set OMNIMAP_BIND=127.0.0.1:8080.
-      - "${OMNIMAP_BIND:-8080}:8080"
+      # Behind a reverse proxy on the same host, set OMNIMAP_BIND=127.0.0.1:8085.
+      - "${OMNIMAP_BIND:-8085}:8085"
     environment:
       OMNIMAP_PASSWORD: ${OMNIMAP_PASSWORD:?Set OMNIMAP_PASSWORD in .env (see .env.example)}
       # 1 when a reverse proxy (nginx, Traefik) sits in front and sets X-Forwarded-For/-Proto.

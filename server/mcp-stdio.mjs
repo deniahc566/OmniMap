@@ -12,7 +12,7 @@
 
 import readline from 'node:readline'
 
-const base = (process.env.OMNIMAP_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '')
+const base = (process.env.OMNIMAP_URL || 'http://127.0.0.1:8085').replace(/\/+$/, '')
 const token = process.env.OMNIMAP_MCP_TOKEN || ''
 const endpoint = `${base}/mcp`
 
